@@ -9,4 +9,4 @@ window.FOREX_FIREBASE_CONFIG = {
   storageBucket: "trader-api-ea-379c0.firebasestorage.app",
   messagingSenderId: "251843421014",
   appId: "1:251843421014:web:e19d26118f55a6e01cacf7"
-};
+}; 
