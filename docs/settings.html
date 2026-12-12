@@ -909,7 +909,6 @@ async function loadSettings() {
     if (!window._newsFeedAt || Date.now() - window._newsFeedAt > 60000) {
       window._newsFeedAt = Date.now();
       await loadNewsFeed();
-      await loadNewsFeed();
     }
   } catch (e) {
     document.getElementById("statusDot").className = "status-dot offline";
