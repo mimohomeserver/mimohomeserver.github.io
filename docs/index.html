@@ -2486,8 +2486,8 @@ const priceChart = LightweightCharts.createChart($('priceChart'), {
   },
   crosshair: {
     mode: LightweightCharts.CrosshairMode.Normal,
-    vertLine: { visible: false, labelVisible: true },
-    horzLine: { visible: false, labelVisible: true },
+    vertLine: { visible: true, labelVisible: true, color: '#8fa3bf', width: 1, style: LightweightCharts.LineStyle.Dotted },
+    horzLine: { visible: false, labelVisible: true, color: '#8fa3bf', width: 1, style: LightweightCharts.LineStyle.Dotted },
   },
   handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
   handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
@@ -3415,7 +3415,7 @@ const rsiChart = LightweightCharts.createChart($('rsiChart'), {
   },
   crosshair: {
     mode: LightweightCharts.CrosshairMode.Normal,
-    vertLine: { visible: false, labelVisible: false },
+    vertLine: { visible: true, labelVisible: false, color: '#8fa3bf', width: 1, style: LightweightCharts.LineStyle.Dotted },
     horzLine: { visible: true, labelVisible: true, color: '#a78bfa', width: 1, style: LightweightCharts.LineStyle.Dotted },
   },
   height: 150,
@@ -3432,18 +3432,37 @@ rsiSeries.createPriceLine({ price: 70, color: '#f06478', lineWidth: 1, lineStyle
 rsiSeries.createPriceLine({ price: 50, color: '#64748b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
 rsiSeries.createPriceLine({ price: 30, color: '#22c58b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
 
+// Crosshair đồng bộ giữa Price và RSI.
+// - Đường DỌC luôn hiện trên cả hai chart tại cùng thời điểm (cùng cột nến).
+// - Đường NGANG chỉ hiện trên chart đang trỏ chuột (owner); chart còn lại chỉ có đường dọc.
 let crosshairSyncing = false;
+let crosshairOwner = null;
+const runWithoutSync = fn => { crosshairSyncing = true; try { fn(); } finally { crosshairSyncing = false; } };
+
+function setCrosshairOwner(owner) {
+  if (crosshairOwner === owner) return;
+  crosshairOwner = owner;
+  priceChart.applyOptions({ crosshair: { horzLine: { visible: owner === 'price' } } });
+  rsiChart.applyOptions({ crosshair: { horzLine: { visible: owner === 'rsi' } } });
+}
+
 priceChart.subscribeCrosshairMove(param => {
   if (crosshairSyncing) return;
-  if (!param || !param.time) { crosshairSyncing = true; rsiChart.clearCrosshairPosition(); crosshairSyncing = false; return; }
+  if (!param || !param.time) { runWithoutSync(() => rsiChart.clearCrosshairPosition()); return; }
+  setCrosshairOwner('price');
+  // Luôn đặt đường dọc trên RSI, kể cả khi chưa có điểm RSI đúng thời điểm (dùng 50 làm giá trị tạm)
   const point = rsiSeries.data().find(x => x.time === param.time);
-  if (point) { crosshairSyncing = true; rsiChart.setCrosshairPosition(point.value, param.time, rsiSeries); crosshairSyncing = false; }
+  runWithoutSync(() => rsiChart.setCrosshairPosition(point ? point.value : 50, param.time, rsiSeries));
 });
+
 rsiChart.subscribeCrosshairMove(param => {
   if (crosshairSyncing) return;
-  if (!param || !param.time) { crosshairSyncing = true; priceChart.clearCrosshairPosition(); crosshairSyncing = false; return; }
-  const bar = candleSeries.data().find(x => x.time === param.time);
-  if (bar) { crosshairSyncing = true; priceChart.setCrosshairPosition(bar.close, param.time, candleSeries); crosshairSyncing = false; }
+  if (!param || !param.time) { runWithoutSync(() => priceChart.clearCrosshairPosition()); return; }
+  setCrosshairOwner('rsi');
+  const bars = candleSeries.data();
+  const bar = bars.find(x => x.time === param.time);
+  const close = bar ? bar.close : (bars.length ? bars[bars.length - 1].close : 0);
+  runWithoutSync(() => priceChart.setCrosshairPosition(close, param.time, candleSeries));
 });
 
 // Chạm/click vào vùng trống của chart sẽ bỏ crosshair đang ghim; không can thiệp các overlay.
