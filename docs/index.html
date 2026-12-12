@@ -3135,7 +3135,7 @@ function drawVolumeProfile() {
     drawVolumeProfile();
   },{capture:true,passive:true});
   priceChart.timeScale().subscribeVisibleLogicalRangeChange(drawVolumeProfile);
-  priceChart.subscribeCrosshairMove(drawVolumeProfile);
+  // Không vẽ lại volume profile đồng bộ theo crosshair: đã có redraw theo rAF ở pointermove và theo visible range.
   // Kéo thang giá làm đổi priceToCoordinate dù logical range không đổi.
   let vpRedrawFrame = 0;
   const scheduleVpRedraw = () => {
@@ -3900,7 +3900,7 @@ priceChart.timeScale().subscribeVisibleLogicalRangeChange(range => {
   syncChartPriceOverlays();
 });
 priceChart.subscribeCrosshairMove(param => {
-  syncChartPriceOverlays();
+  // Overlay không phụ thuộc crosshair: chỉ cần cập nhật khi đổi range/zoom/kéo (đã có handler riêng).
   const bar = param && param.seriesData ? param.seriesData.get(candleSeries) : null;
   const el = $('ohlcLegend');
   if (!bar) { el.innerHTML = '<b>O —</b><span>H —</span><span>L —</span><span>C —</span><span class="ohlc-change">—</span>'; return; }
