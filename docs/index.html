@@ -3432,11 +3432,17 @@ rsiSeries.createPriceLine({ price: 70, color: '#f06478', lineWidth: 1, lineStyle
 rsiSeries.createPriceLine({ price: 50, color: '#64748b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
 rsiSeries.createPriceLine({ price: 30, color: '#22c58b', lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: '' });
 
-// Crosshair đồng bộ giữa Price và RSI.
-// - Đường DỌC luôn hiện trên cả hai chart tại cùng thời điểm (cùng cột nến).
-// - Đường NGANG chỉ hiện trên chart đang trỏ chuột (owner); chart còn lại chỉ có đường dọc.
+// Crosshair đồng bộ giữa Price và RSI, gom theo frame (requestAnimationFrame) để không giật.
+// - Đường DỌC hiện trên cả hai chart tại cùng thời điểm (cùng cột nến).
+// - Đường NGANG chỉ hiện trên chart đang trỏ chuột (crosshairOwner).
+// Chỉ cần đồng bộ thời điểm (trục X); trục Y của chart còn lại bị ẩn nên không cần tra cứu giá.
 let crosshairSyncing = false;
 let crosshairOwner = null;
+let pendingSyncFrom = null;   // 'price' | 'rsi' | null (null = xóa crosshair)
+let pendingSyncTime = null;
+let pendingSyncRaf = 0;
+let lastSyncedTime = null;
+
 const runWithoutSync = fn => { crosshairSyncing = true; try { fn(); } finally { crosshairSyncing = false; } };
 
 function setCrosshairOwner(owner) {
@@ -3446,23 +3452,43 @@ function setCrosshairOwner(owner) {
   rsiChart.applyOptions({ crosshair: { horzLine: { visible: owner === 'rsi' } } });
 }
 
+function flushCrosshairSync() {
+  pendingSyncRaf = 0;
+  const from = pendingSyncFrom, time = pendingSyncTime;
+  pendingSyncFrom = null; pendingSyncTime = null;
+  if (from === null) {
+    if (lastSyncedTime !== null) {
+      lastSyncedTime = null;
+      runWithoutSync(() => { rsiChart.clearCrosshairPosition(); priceChart.clearCrosshairPosition(); });
+    }
+    return;
+  }
+  if (time === lastSyncedTime) return;
+  lastSyncedTime = time;
+  runWithoutSync(() => {
+    if (from === 'price') rsiChart.setCrosshairPosition(0, time, rsiSeries);
+    else priceChart.setCrosshairPosition(0, time, candleSeries);
+  });
+}
+
+function scheduleCrosshairSync(from, time) {
+  pendingSyncFrom = from;
+  pendingSyncTime = time;
+  if (!pendingSyncRaf) pendingSyncRaf = requestAnimationFrame(flushCrosshairSync);
+}
+
 priceChart.subscribeCrosshairMove(param => {
   if (crosshairSyncing) return;
-  if (!param || !param.time) { runWithoutSync(() => rsiChart.clearCrosshairPosition()); return; }
+  if (!param || !param.time) { scheduleCrosshairSync(null, null); return; }
   setCrosshairOwner('price');
-  // Luôn đặt đường dọc trên RSI, kể cả khi chưa có điểm RSI đúng thời điểm (dùng 50 làm giá trị tạm)
-  const point = rsiSeries.data().find(x => x.time === param.time);
-  runWithoutSync(() => rsiChart.setCrosshairPosition(point ? point.value : 50, param.time, rsiSeries));
+  scheduleCrosshairSync('price', param.time);
 });
 
 rsiChart.subscribeCrosshairMove(param => {
   if (crosshairSyncing) return;
-  if (!param || !param.time) { runWithoutSync(() => priceChart.clearCrosshairPosition()); return; }
+  if (!param || !param.time) { scheduleCrosshairSync(null, null); return; }
   setCrosshairOwner('rsi');
-  const bars = candleSeries.data();
-  const bar = bars.find(x => x.time === param.time);
-  const close = bar ? bar.close : (bars.length ? bars[bars.length - 1].close : 0);
-  runWithoutSync(() => priceChart.setCrosshairPosition(close, param.time, candleSeries));
+  scheduleCrosshairSync('rsi', param.time);
 });
 
 // Chạm/click vào vùng trống của chart sẽ bỏ crosshair đang ghim; không can thiệp các overlay.
