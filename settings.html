@@ -770,120 +770,68 @@ function escHtml(t) {
   return String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-function getNewsFirestoreDoc() {
-  if (!window.accountAuthGranted || !window.firebase || !firebase.apps.length) return null;
-  return firebase.firestore().collection("system_data").doc("news_feed");
-}
-
-function renderNewsFeedData(data) {
+function renderNewsFeedData(payload) {
   const statusEl = document.getElementById("newsFeedStatus");
   const listEl = document.getElementById("newsFeedList");
   if (!statusEl || !listEl) return;
-  const f = data || {};
-  let status = f.status || (f.synced_at ? "Đã lưu lịch tin vào Firestore" : "Chưa có dữ liệu trong Firestore");
-  if (f.synced_at) {
-    const dt = new Date(f.synced_at);
+  const feed = payload?.feed || {};
+  const events = Array.isArray(payload?.events) ? payload.events : [];
+  let status = feed.status || (feed.synced_at ? `Đã đồng bộ ${events.length} tin` : "Chưa có dữ liệu lịch tin trên server");
+  if (feed.synced_at_iso) {
+    const dt = new Date(feed.synced_at_iso);
     if (!Number.isNaN(dt.getTime())) status += " · " + dt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
   }
-  if (f.truncated) status += " · Nguồn còn sự kiện ngoài giới hạn Free";
+  if (feed.stale) status += " · Cảnh báo: dữ liệu đã cũ";
+  else if (!feed.today_synced) status += " · Đang chờ server cập nhật lịch hôm nay";
   statusEl.textContent = status;
-  const events = Array.isArray(f.events) ? f.events.slice(0, 8) : [];
   listEl.innerHTML = events.length
-    ? events.map(e => {
+    ? events.slice(0, 8).map(e => {
         const time = e.time
           ? escHtml(String(e.time).replace("T", " "))
           : (e.date ? escHtml(e.date) + " · Chưa có giờ cụ thể" : "Chưa rõ giờ");
         return `${time} · <b>${escHtml(e.currency || "")}</b> · ${escHtml(e.impact || "")} · ${escHtml(e.title || "")}`;
       }).join("<br>")
-    : "Chưa có lịch tin tự động.";
+    : "Chưa có lịch tin tự động trên server.";
 }
 
 async function loadNewsFeed() {
   const statusEl = document.getElementById("newsFeedStatus");
-  if (!statusEl) return;
-  const doc = getNewsFirestoreDoc();
-  if (!doc) {
-    statusEl.textContent = "Đăng nhập để đọc lịch tin Firestore";
-    return;
-  }
-  try {
-    const snap = await doc.get();
-    renderNewsFeedData(snap.exists ? snap.data() : {});
-  } catch (e) {
-    statusEl.textContent = "Không đọc được Firestore: " + e.message;
-  }
-}
-
-// HTML chỉ chuyển cache do Render đã lấy theo lịch; tuyệt đối không gọi FinanceCalendar trực tiếp.
-async function refreshNewsCacheToFirestore() {
-  const doc = getNewsFirestoreDoc();
-  if (!doc) return;
+  if (!statusEl) return false;
   const key = (localStorage.getItem(API_KEY_STORAGE) || "").trim();
-  if (!key) return;
+  if (!key) {
+    statusEl.textContent = "Cần API Key để đọc lịch tin từ server";
+    return false;
+  }
   try {
     const response = await fetch(`${API_BASE}/api/news/cache`, {
       cache: "no-store",
       headers: { "X-API-Key": key }
     });
+    if (response.status === 401) throw new Error("API key sai hoặc đã hết quyền");
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const payload = await response.json();
-    if (!payload.ok || !payload.feed) return;
-    const current = await doc.get();
-    const currentData = current.exists ? current.data() : {};
-    const incomingTime = String(payload.feed.synced_at_iso || "");
-    const savedTime = String(currentData.synced_at || "");
-    if (!incomingTime || incomingTime <= savedTime) {
-      renderNewsFeedData(currentData);
-      // Server chưa có tin mới: hiện lý do (lỗi/đang chờ) thay vì im lặng giữ dữ liệu cũ.
-      const statusEl = document.getElementById("newsFeedStatus");
-      if (statusEl && !payload.feed.today_synced) {
-        statusEl.textContent += payload.feed.ok === false && payload.feed.last_error
-          ? " · ⚠ " + payload.feed.status
-          : " · ⏳ Đang chờ server cập nhật tin hôm nay…";
-      }
-      scheduleNewsCatchup(payload.feed);
-      return;
-    }
-    window._newsCatchupTries = 0;
-    const events = (payload.events || []).slice(0, 20).map(e => ({
-      date: e.date || null,
-      time: e.time || null,
-      currency: String(e.currency || ""),
-      impact: String(e.impact || ""),
-      title: String(e.title || ""),
-      source_url: e.source_url || null,
-      time_precision: e.time_precision || null,
-      all_day: !!e.all_day
-    }));
-    const data = {
-      events,
-      synced_at: incomingTime,
-      source: "Finance Calendar",
-      source_url: "https://www.financecalendar.com",
-      window_from: payload.feed.window_from || null,
-      window_to: payload.feed.window_to || null,
-      truncated: !!payload.feed.truncated,
-      more_on_paid_plans: Number(payload.feed.more_on_paid_plans || 0),
-      status: payload.feed.status || `Đã đồng bộ ${events.length} tin`
-    };
-    await doc.set(data, { merge: true });
-    renderNewsFeedData(data);
+    if (!payload.ok || !payload.feed) throw new Error("Server trả dữ liệu lịch tin không hợp lệ");
+    renderNewsFeedData(payload);
+    scheduleNewsCatchup(payload.feed);
+    return true;
   } catch (e) {
-    console.warn("[NEWS] cache-to-Firestore failed:", e);
-    statusElSafe("Không chuyển được cache sang Firestore: " + e.message);
+    statusEl.textContent = "Không đọc được lịch tin từ server: " + e.message;
+    const listEl = document.getElementById("newsFeedList");
+    if (listEl) listEl.textContent = "Không tải được danh sách sự kiện.";
+    return false;
   }
 }
 
-// Server Render vừa ngủ dậy cần vài chục giây để tự đồng bộ: tự hỏi lại mỗi 15s (tối đa 12 lần).
+// Server tự bù lịch sau 00:05 GMT+7 nếu hôm nay chưa có dữ liệu.
 function scheduleNewsCatchup(feed) {
   if (feed && feed.today_synced) { window._newsCatchupTries = 0; return; }
-  const day = new Date(Date.now() + 7 * 3600 * 1000).getUTCDay();   // thứ theo GMT+7
+  const day = new Date(Date.now() + 7 * 3600 * 1000).getUTCDay();
   if (day === 0 || day === 6) return;
   window._newsCatchupTries = (window._newsCatchupTries || 0) + 1;
   if (window._newsCatchupTries > 12 || window._newsCatchupTimer) return;
   window._newsCatchupTimer = setTimeout(async () => {
     window._newsCatchupTimer = null;
-    await refreshNewsCacheToFirestore();
+    await loadNewsFeed();
   }, 15000);
 }
 
@@ -913,7 +861,6 @@ document.getElementById("newsSyncBtn")?.addEventListener("click", async (ev) => 
     const max = res.max_attempts_per_day || 3;
     const used = res.attempts_today ?? 0;
     if (res.ok && !res.skipped) {
-      await refreshNewsCacheToFirestore();
       await loadNewsFeed();
       showToast(`Đã đồng bộ ${res.count} tin · hôm nay ${used}/${max} lần`);
     } else {
@@ -939,7 +886,6 @@ document.getElementById("newsSyncBtn")?.addEventListener("click", async (ev) => 
 });
 
 window.addEventListener("forex-auth-ready", async () => {
-  await refreshNewsCacheToFirestore();
   await loadNewsFeed();
 });
 
@@ -962,7 +908,6 @@ async function loadSettings() {
     renderSettings(data.settings, { preserveDraft: hasDraft });
     if (!window._newsFeedAt || Date.now() - window._newsFeedAt > 60000) {
       window._newsFeedAt = Date.now();
-      await refreshNewsCacheToFirestore();
       await loadNewsFeed();
     }
   } catch (e) {
