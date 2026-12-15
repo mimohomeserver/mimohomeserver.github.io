@@ -439,7 +439,7 @@ h1,.card h2,.confirm-dialog h3{color:#7ee8d6}
       </div>
 
       <div class="toggle-row" style="margin-bottom:10px;">
-        <div class="toggle-label">Tự động đồng bộ tin (Finance Calendar)<small>Server lấy lịch lúc 00:05 GMT+7 từ thứ Hai đến thứ Sáu. Gói Free giới hạn tối đa 20 sự kiện/lần.</small></div>
+        <div class="toggle-label">Tự động đồng bộ tin (Finance Calendar)<small id="newsSyncSchedule">Đang tải lịch đồng bộ từ server… Gói Free giới hạn tối đa 20 sự kiện/lần.</small></div>
         <div class="switch" data-key="news_auto_sync_enabled"></div>
       </div>
       <div class="input-row" style="margin-bottom:10px;">
@@ -776,6 +776,17 @@ function renderNewsFeedData(payload) {
   if (!statusEl || !listEl) return;
   const feed = payload?.feed || {};
   const events = Array.isArray(payload?.events) ? payload.events : [];
+  const scheduleEl = document.getElementById("newsSyncSchedule");
+  if (scheduleEl) {
+    const schedule = feed.schedule || {};
+    const pad = n => String(n ?? 0).padStart(2, "0");
+    if (Number.isInteger(schedule.hour_utc) && Number.isInteger(schedule.minute_utc)
+        && Number.isInteger(schedule.hour_gmt7) && Number.isInteger(schedule.minute_gmt7)) {
+      scheduleEl.textContent = `Server tự động đồng bộ hằng ngày lúc ${pad(schedule.hour_gmt7)}:${pad(schedule.minute_gmt7)} GMT+7 (${pad(schedule.hour_utc)}:${pad(schedule.minute_utc)} UTC). Gói Free giới hạn tối đa 20 sự kiện/lần.`;
+    } else {
+      scheduleEl.textContent = "Không đọc được lịch đồng bộ từ server. Gói Free giới hạn tối đa 20 sự kiện/lần.";
+    }
+  }
   let status = feed.status || (feed.synced_at ? `Đã đồng bộ ${events.length} tin` : "Chưa có dữ liệu lịch tin trên server");
   if (feed.synced_at_iso) {
     const dt = new Date(feed.synced_at_iso);
@@ -822,7 +833,7 @@ async function loadNewsFeed() {
   }
 }
 
-// Server tự bù lịch sau 00:05 GMT+7 nếu hôm nay chưa có dữ liệu.
+// Server tự bù lịch sau giờ đồng bộ GMT+7 do server cung cấp nếu hôm nay chưa có dữ liệu.
 function scheduleNewsCatchup(feed) {
   if (feed && feed.today_synced) { window._newsCatchupTries = 0; return; }
   const day = new Date(Date.now() + 7 * 3600 * 1000).getUTCDay();
