@@ -2717,7 +2717,7 @@ function positionSpiderScanner() {
   const stage = document.querySelector('.chart-stage');
   if (!panel || !stage || panel.hidden || spPanelDrag) return;
   const x = spPanelPos ? spPanelPos.x : 8;
-  const y = spPanelPos ? spPanelPos.y : 8;
+  const y = spPanelPos ? spPanelPos.y : 60;
   spCalibratePanelPosition(panel, x, y);
 }
 function spResetPanelPosition() {
