@@ -1155,7 +1155,7 @@ body.trade-fullscreen .chart-overlay-top .chart-head .chart-actions-tools button
 
 
 /* Spider scanner: lớp hiển thị độc lập, không can thiệp chart interaction */
-#spiderScanner{position:absolute;z-index:2147483647!important;top:60px;right:auto;bottom:auto;left:8px;width:min(238px,calc(100% - var(--ps-w,60px) - 20px));max-height:48%;overflow:auto;padding:9px 10px;border:1px solid rgba(74,222,190,.35);border-radius:12px;background:rgba(5,16,29,.97);backdrop-filter:none;color:#dce9f7;font:11px/1.35 system-ui,sans-serif;pointer-events:auto;touch-action:pan-y;cursor:default;user-select:none;-webkit-user-select:none;box-shadow:0 8px 24px rgba(0,0,0,.28)}
+#spiderScanner{position:absolute;z-index:2147483647!important;top:8px;right:auto;bottom:auto;left:8px;width:min(238px,calc(100% - var(--ps-w,60px) - 20px));max-height:48%;overflow:auto;padding:9px 10px;border:1px solid rgba(74,222,190,.35);border-radius:12px;background:rgba(5,16,29,.97);backdrop-filter:none;color:#dce9f7;font:11px/1.35 system-ui,sans-serif;pointer-events:auto;touch-action:pan-y;cursor:default;user-select:none;-webkit-user-select:none;box-shadow:0 8px 24px rgba(0,0,0,.28)}
 #spiderScanner.sp-dragging{cursor:grabbing;transition:none!important;will-change:left,top}
 #spiderScanner .sp-head{display:flex;align-items:center;gap:4px;width:100%;min-width:0;max-width:100%;margin-bottom:7px;box-sizing:border-box}
  #spiderScanner .sp-view-toggle{flex:0 0 30px;width:30px;min-width:30px;height:22px;padding:0;border:1px solid rgba(74,222,190,.35);border-radius:6px;background:rgba(39,201,149,.1);color:#8ee9d1;font:800 9px system-ui;cursor:pointer}
@@ -1230,7 +1230,7 @@ body.trade-fullscreen .chart-overlay-top .chart-head .chart-actions-tools button
 @keyframes spiderBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 @keyframes spiderLeg{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}
 @keyframes spiderSweep{from{transform:translateX(-110%)}to{transform:translateX(380%)}}
-@media(max-width:600px){#spiderScanner{top:60px;right:auto;bottom:auto;left:8px;width:min(205px,calc(100% - var(--ps-w,60px) - 14px));padding:7px 8px;max-height:46%}#spiderScanner .sp-cell{padding:4px 5px}}
+@media(max-width:600px){#spiderScanner{top:8px;right:auto;bottom:auto;left:8px;width:min(205px,calc(100% - var(--ps-w,60px) - 14px));padding:7px 8px;max-height:46%}#spiderScanner .sp-cell{padding:4px 5px}}
 @media(prefers-reduced-motion:reduce){#spiderScanner *,#spiderScanner *:before,#spiderScanner *:after{animation:none!important}}
 /* Spider+ : tab, radar, gauge, checklist, timeline, thu gọn, tâm trạng */
 #spiderScanner .sp-min-toggle{flex:0 0 24px;width:24px;min-width:24px;height:22px;padding:0;border:1px solid rgba(74,222,190,.35);border-radius:6px;background:rgba(39,201,149,.1);color:#8ee9d1;font:800 11px/1 system-ui;cursor:pointer}
@@ -1854,7 +1854,7 @@ dialog[open]{animation:uiPop .18s ease-out}
 </dialog>
 
 <script src="./spider-skins.js"></script>
-<script src="./spider-chart.js?v=fac14d7"></script>
+<script src="./spider-chart.js"></script>
 <script src="./spider-sync.js"></script>
 <script>
 let API_BASE = String(window.FOREX_API_BASE || '');
@@ -7299,4 +7299,5 @@ pollTick();
 </script>
 <script src="./auth.js"></script>
 </body>
+<!-- sync restored docs to website -->
 </html>
