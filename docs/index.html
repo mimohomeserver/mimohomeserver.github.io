@@ -3602,7 +3602,7 @@ function snapRsiTime(t, value, rsiData) {
 // Spider chart được quản lý riêng trong ./spider-chart.js.
 
 // Ghép HIST cũ (trước hôm nay, server trả riêng ở hist_signals) vào danh sách VẼ phân kỳ.
-// renderRsiDivergences tự lấy 6 phân kỳ mới nhất nên HIST cũ chỉ lấp chỗ khi hôm nay chưa đủ 6.
+// renderRsiDivergences tự lấy 2 phân kỳ mới nhất nên HIST cũ chỉ lấp chỗ khi hôm nay chưa đủ 2.
 // Các tín hiệu cũ này chỉ để vẽ; nhện không bắn tơ theo chúng (xem spiderRsiSignals bên dưới).
 function mergeHistFallbackSignals(today, older, bars) {
   const list = Array.isArray(today) ? today.slice() : [];
@@ -3625,17 +3625,21 @@ function renderRsiDivergences(signals, bars) {
   const list = Array.isArray(signals) ? signals : [];
   const rsiData = typeof rsiSeries.data === 'function' ? (rsiSeries.data() || []) : [];
 
-  // Mỗi symbol hiển thị đúng 6 phân kỳ RSI có pivot đầy đủ gần nhất,
+  // Mỗi symbol hiển thị đúng 2 phân kỳ RSI có pivot đầy đủ gần nhất,
   // không giới hạn theo ngày. Lấy từ tín hiệu hệ thống, không tự tính lại.
   const activeSymbol = String($('symbol').value || '').toUpperCase();
   const hasRsiPivot = s =>
     Number(s?.time1) > 0 && Number(s?.time2) > Number(s?.time1) &&
     Number.isFinite(Number(s?.rsi1)) && Number(s?.rsi1) >= 0 && Number(s?.rsi1) <= 100 &&
     Number.isFinite(Number(s?.rsi2)) && Number(s?.rsi2) >= 0 && Number(s?.rsi2) <= 100;
-  const latestSix = [...list]
-    .filter(s => s && (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && hasRsiPivot(s))
+  // Quota tách riêng: tối đa 2 phân kỳ hôm nay + tối đa 2 phân kỳ lịch sử,
+  // để HIST cũ không bị tín hiệu hôm nay chiếm hết suất.
+  const pivotSignalsOf = (wantToday) => [...list]
+    .filter(s => s && (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && hasRsiPivot(s)
+      && Boolean(isTodaySignal(s)) === wantToday)
     .sort((a, b) => Number(b.time2 || b.signal_time || 0) - Number(a.time2 || a.signal_time || 0))
-    .slice(0, 6);
+    .slice(0, 2);
+  const latestTwo = [...pivotSignalsOf(true), ...pivotSignalsOf(false)];
   // Giữ tín hiệu RT dạng điểm đơn hiện tại (nếu chưa có đủ hai pivot),
   // nhưng không tính nó vào quota 2 đường phân kỳ lịch sử.
   const latestRealtimeFallback = [...list]
@@ -3643,7 +3647,7 @@ function renderRsiDivergences(signals, bars) {
       (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && !hasRsiPivot(s))
     .sort((a, b) => Number(b.signal_time || b.time2 || 0) - Number(a.signal_time || a.time2 || 0))
     .slice(0, 1);
-  const ordered = [...latestSix, ...latestRealtimeFallback].sort((a, b) => {
+  const ordered = [...latestTwo, ...latestRealtimeFallback].sort((a, b) => {
     const aRt = String(a.signal_type || '').toUpperCase() === 'RT' ? 1 : 0;
     const bRt = String(b.signal_type || '').toUpperCase() === 'RT' ? 1 : 0;
     return aRt - bRt;
