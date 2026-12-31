@@ -3602,7 +3602,7 @@ function snapRsiTime(t, value, rsiData) {
 // Spider chart được quản lý riêng trong ./spider-chart.js.
 
 // Ghép HIST cũ (trước hôm nay, server trả riêng ở hist_signals) vào danh sách VẼ phân kỳ.
-// renderRsiDivergences tự lấy 2 phân kỳ mới nhất nên HIST cũ chỉ lấp chỗ khi hôm nay chưa đủ 2.
+// renderRsiDivergences tự lấy 6 phân kỳ mới nhất nên HIST cũ chỉ lấp chỗ khi hôm nay chưa đủ 6.
 // Các tín hiệu cũ này chỉ để vẽ; nhện không bắn tơ theo chúng (xem spiderRsiSignals bên dưới).
 function mergeHistFallbackSignals(today, older, bars) {
   const list = Array.isArray(today) ? today.slice() : [];
@@ -3625,20 +3625,17 @@ function renderRsiDivergences(signals, bars) {
   const list = Array.isArray(signals) ? signals : [];
   const rsiData = typeof rsiSeries.data === 'function' ? (rsiSeries.data() || []) : [];
 
-  // Mỗi symbol hiển thị tất cả phân kỳ RSI có pivot đầy đủ trong ngày hôm nay.
-  // Lấy từ tín hiệu hệ thống, không tự tính lại.
+  // Mỗi symbol hiển thị đúng 6 phân kỳ RSI có pivot đầy đủ gần nhất,
+  // không giới hạn theo ngày. Lấy từ tín hiệu hệ thống, không tự tính lại.
   const activeSymbol = String($('symbol').value || '').toUpperCase();
   const hasRsiPivot = s =>
     Number(s?.time1) > 0 && Number(s?.time2) > Number(s?.time1) &&
     Number.isFinite(Number(s?.rsi1)) && Number(s?.rsi1) >= 0 && Number(s?.rsi1) <= 100 &&
     Number.isFinite(Number(s?.rsi2)) && Number(s?.rsi2) >= 0 && Number(s?.rsi2) <= 100;
-  // Hiển thị TẤT CẢ phân kỳ có pivot đầy đủ của ngày hôm nay (gồm cả HIST trong ngày), không giới hạn số lượng.
-  // Phân kỳ của các ngày trước không được vẽ.
-  const latestTwo = [...list]
-    .filter(s => s && (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && hasRsiPivot(s) && isTodaySignal(s))
-    .sort((a, b) => Number(b.time2 || b.signal_time || 0) - Number(a.time2 || a.signal_time || 0));
-  // Nhện bắn tơ giữ như trước: chỉ 2 phân kỳ hôm nay mới nhất.
-  const spiderSet = new Set(latestTwo.slice(0, 2));
+  const latestSix = [...list]
+    .filter(s => s && (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && hasRsiPivot(s))
+    .sort((a, b) => Number(b.time2 || b.signal_time || 0) - Number(a.time2 || a.signal_time || 0))
+    .slice(0, 6);
   // Giữ tín hiệu RT dạng điểm đơn hiện tại (nếu chưa có đủ hai pivot),
   // nhưng không tính nó vào quota 2 đường phân kỳ lịch sử.
   const latestRealtimeFallback = [...list]
@@ -3646,7 +3643,7 @@ function renderRsiDivergences(signals, bars) {
       (!s.symbol || String(s.symbol).toUpperCase() === activeSymbol) && !hasRsiPivot(s))
     .sort((a, b) => Number(b.signal_time || b.time2 || 0) - Number(a.signal_time || a.time2 || 0))
     .slice(0, 1);
-  const ordered = [...latestTwo, ...latestRealtimeFallback].sort((a, b) => {
+  const ordered = [...latestSix, ...latestRealtimeFallback].sort((a, b) => {
     const aRt = String(a.signal_type || '').toUpperCase() === 'RT' ? 1 : 0;
     const bRt = String(b.signal_type || '').toUpperCase() === 'RT' ? 1 : 0;
     return aRt - bRt;
@@ -3697,7 +3694,7 @@ function renderRsiDivergences(signals, bars) {
         : [{ time: nearestTime(t1, bars), value: p1 }, { time: nearestTime(t2, bars), value: p2 }]);
       priceDivergenceSeries.push(priceLine);
       // Chỉ phân kỳ hôm nay mới cho nhện bắn tơ; HIST cũ chỉ vẽ trên chart, nhện vẫn tuần tra ZigZag.
-      if (hasFullPivot && isTodaySignal(s) && spiderSet.has(s)) spiderRsiSignals.push(s);
+      if (hasFullPivot && isTodaySignal(s)) spiderRsiSignals.push(s);
     } else if (isRealtime) {
       // Line phân kỳ realtime dự phòng khi chỉ có mốc signal_time / price2
       const sigTs = Number(s.signal_time || t2 || 0);
@@ -5369,16 +5366,6 @@ function activateMarketPreset() {
 }
 
 const chartCachePrimed = new Set();
-// Giữ tín hiệu đã biết theo từng symbol|tf để lần tải incremental (since_time)
-// không làm mất phân kỳ đã vẽ trước đó.
-const chartSignalsStore = new Map();
-function mergeSignalLists(prev, next) {
-  const out = new Map();
-  const keyOf = s => [s.symbol, s.signal_time, s.direction, s.divergence, s.signal_type, s.time1, s.time2].join('|');
-  (Array.isArray(prev) ? prev : []).forEach(s => { if (s) out.set(keyOf(s), s); });
-  (Array.isArray(next) ? next : []).forEach(s => { if (s) out.set(keyOf(s), s); });
-  return [...out.values()];
-}
 let chartCacheDbPromise = null;
 
 function openChartCacheDb() {
@@ -5559,7 +5546,6 @@ async function load(forceNetwork = false) {
     if (data && Array.isArray(data.candles)) {
       serverChartBars.set(cacheKey, data.candles.slice(-1000));
     }
-    if (data) chartSignalsStore.set(cacheKey, { signals: data.signals || [], hist: data.hist_signals || [] });
     if (!data) {
       const priorBars = serverChartBars.get(cacheKey);
       const since = priorBars && priorBars.length ? Number(priorBars[priorBars.length - 1].time) : null;
@@ -5577,14 +5563,6 @@ async function load(forceNetwork = false) {
         data.candles.forEach(c => merged.set(Number(c.time), c));
         data.candles = [...merged.values()].sort((a, b) => Number(a.time) - Number(b.time)).slice(-1000);
       }
-      if (since) {
-        const prevSig = chartSignalsStore.get(cacheKey);
-        if (prevSig) {
-          data.signals = mergeSignalLists(prevSig.signals, data.signals);
-          data.hist_signals = mergeSignalLists(prevSig.hist, data.hist_signals);
-        }
-      }
-      chartSignalsStore.set(cacheKey, { signals: data.signals || [], hist: data.hist_signals || [] });
       serverChartBars.set(cacheKey, data.candles.slice(-1000));
       if (isUsableChartData(data)) {
         chartCachePrimed.add(cacheKey);
